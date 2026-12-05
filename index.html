@@ -55,9 +55,18 @@ button,.btn{font:inherit;font-size:1.05rem;background:var(--ink);color:var(--pap
 #modal{position:fixed;inset:0;background:var(--paper);color:var(--ink);z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px}
 #modal.show{display:flex}
 .up{width:100%;text-align:left;font-size:.9rem}.bar{height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width 1.2s}
+.wl{width:100%;flex:1;min-height:0;overflow-y:auto;margin-top:8px;text-align:left;display:flex;flex-direction:column;gap:8px;padding:2px}
+.w{background:#fffaf0;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:6px;padding:.4rem .6rem}
+.w b{display:block;font-family:'Cinzel Decorative',Georgia,serif;font-weight:400;font-size:.8rem;color:var(--gold)}
+.w p{margin:.1rem 0 0;font-size:.95rem;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.gal{width:100%;flex:1;min-height:0;overflow-y:auto;margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start}
+.gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;cursor:pointer;background:#fffaf0}
+#modal img{max-width:100%;max-height:100%;object-fit:contain}
+button:disabled{opacity:.6}
 .petal{position:fixed;top:-30px;width:14px;height:18px;border-radius:70% 0 70% 0;z-index:40;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translate(var(--dx),110vh) rotate(540deg);opacity:.8}}
 @media (prefers-reduced-motion:reduce){.reveal,.gimg{transition:none}.petal{display:none}}
+#mus{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:60;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:var(--ink);color:var(--paper);border:2px solid var(--gold);font-size:1.3rem;line-height:1;display:grid;place-items:center;box-shadow:0 2px 8px #0004}
 </style></head><body>
 
 <section class="card front">
@@ -135,11 +144,12 @@ button,.btn{font:inherit;font-size:1.05rem;background:var(--ink);color:var(--pap
   <p class="reveal">56, Palhari, Mati, Rendua Palhari,<br>Uttar Pradesh 225001<br>Friday, 11 December 2026 · 6:00 PM</p><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Aashirwad%20Palace%2C%2056%20Palhari%20Mati%20Rendua%20Palhari%20Uttar%20Pradesh%20225001">Open in Google Maps</a>
 </section>
 
-<section class="card">
+<section class="card" style="justify-content:flex-start;padding-top:11%">
   <small>For Abhishek &amp; Pratibha</small><h2>Send your wishes</h2>
-  <input id="wn" placeholder="Your name"><textarea id="wm" rows="4" placeholder="Your message"></textarea>
-  <button onclick="wish()">Send wishes</button>
-  <p id="wnote" class="sm"></p>
+  <input id="wn" placeholder="Your name" maxlength="60"><textarea id="wm" rows="3" placeholder="Your message" maxlength="500"></textarea>
+  <button id="wbtn" onclick="wish()">Send wishes</button>
+  <p id="wnote" class="sm" style="margin:6px 0 0"></p>
+  <div class="wl" id="wl"></div>
 </section>
 
 <section class="card" style="justify-content:flex-start;padding-top:12%">
@@ -147,13 +157,18 @@ button,.btn{font:inherit;font-size:1.05rem;background:var(--ink);color:var(--pap
   <p>Clicked a lovely moment of the couple?</p>
   <input type="file" id="pf" accept="image/*" multiple hidden>
   <button onclick="document.getElementById('pf').click()">Tap to add photos</button>
-  <div id="ups" style="width:100%;margin-top:14px;overflow:auto"></div>
+  <div id="ups" style="width:100%;margin-top:8px"></div>
+  <div class="gal" id="gal"></div>
 </section>
 
+<audio id="song" src="song.mp3" loop preload="auto"></audio>
+<button id="mus" aria-label="Play or pause music">🔇</button>
 <div id="modal" onclick="this.classList.remove('show')"></div>
 
 <script>
-const WA_NUMBER = "919696094579";
+// ---- SETUP: paste your Supabase details between the quotes ----
+const SB_URL = "https://nusvdakezvfscckwzqye.supabase.co/rest/v1/";
+const SB_KEY = "sb_publishable_jJWC-cbI0czj7mCKg7_SsA_Z8UONsYd";
 const FUNCTIONS = [
   {n:"Haldi",d:"Wednesday, 9 December 2026",t:"[Time]",v:"At our home",c:["#f2c230","#fff3b0","#ffffff"],ct:"Yellow & white"},
   {n:"Mehndi",d:"Thursday, 10 December 2026",t:"[Time]",v:"At our home",c:["#2e7d32","#7cb342","#c5e1a5"],ct:"Shades of green"},
@@ -182,13 +197,67 @@ function petals(){const cols=["#c2185b","#e57399","#f8bbd0","#fce4ec"];
   document.body.appendChild(p);setTimeout(()=>p.remove(),8000)}}
 $("scroll").onclick=function(){if(!this.classList.contains("open")){this.classList.add("open");petals()}};
 
-function wish(){const n=$("wn").value.trim(),m=$("wm").value.trim();
- if(!n||!m){$("wnote").textContent="Please add your name and message";return}
- location.href="https://wa.me/"+WA_NUMBER+"?text="+encodeURIComponent(m+"\n— "+n)}
+const au=$("song"),mb=$("mus");let want=true,playing=false;
+const upd=()=>{mb.textContent=playing?"🔊":"🔇"};
+function play(){au.play().then(()=>{playing=true;upd()}).catch(()=>{})}
+mb.onclick=e=>{e.stopPropagation();if(playing){au.pause();playing=false;want=false}else{want=true;play()}upd()};
+["click","touchend"].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest("#mus"))return;if(want&&!playing)play()},{passive:true}));
+au.addEventListener("error",()=>{mb.style.display="none"});
+// ---------- storage: Supabase (shared by all guests) or this device (fallback) ----------
+const SHARED=!!(SB_URL&&SB_KEY);
+const H={apikey:SB_KEY};if(SB_KEY.startsWith("eyJ"))H.Authorization="Bearer "+SB_KEY;
+let dbp;
+function idb(){return dbp||(dbp=new Promise((res,rej)=>{try{const r=indexedDB.open("invite",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos",{keyPath:"id",autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))}
+async function idbAll(){const d=await idb();return new Promise((res,rej)=>{const q=d.transaction("photos").objectStore("photos").getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function idbAdd(blob){const d=await idb();return new Promise((res,rej)=>{const q=d.transaction("photos","readwrite").objectStore("photos").add({blob,t:Date.now()});q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}
 
-$("pf").onchange=e=>{[...e.target.files].forEach(f=>{const r=document.createElement("div");r.className="up";
- r.innerHTML=`<div style="display:flex;gap:10px;align-items:center"><img src="${URL.createObjectURL(f)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px"><div style="flex:1;min-width:0"><span></span><div class="bar"><i></i></div></div><b class="tk" style="color:#2e7d32;font-size:1.3rem;width:1.2em"></b></div>`;r.querySelector("span").textContent=f.name;$("ups").appendChild(r);
- const b=r.querySelector("i");requestAnimationFrame(()=>requestAnimationFrame(()=>b.style.width="100%"));
- setTimeout(()=>{r.querySelector(".tk").textContent="✓"},1300)})};
+// ---------- wishes ----------
+function addWishEl(w,top){const d=document.createElement("div");d.className="w";const b=document.createElement("b");b.textContent=w.name;const p=document.createElement("p");p.textContent=w.message;d.append(b,p);const l=$("wl");top?l.prepend(d):l.append(d)}
+function emptyNote(){const e=document.createElement("p");e.className="sm empty";e.style.cssText="text-align:center;margin-top:10px";e.textContent="Be the first to send a wish";$("wl").append(e)}
+async function loadWishes(){
+ try{let a=[];
+  if(SHARED){const r=await fetch(SB_URL+"/rest/v1/wishes?select=name,message&order=created_at.desc&limit=300",{headers:H});if(!r.ok)throw 0;a=await r.json()}
+  else{a=JSON.parse(localStorage.getItem("wishes")||"[]")}
+  $("wl").textContent="";a.forEach(w=>addWishEl(w));if(!a.length)emptyNote()
+ }catch(e){emptyNote()}}
+async function wish(){
+ const n=$("wn").value.trim().slice(0,60),m=$("wm").value.trim().slice(0,500),note=$("wnote"),btn=$("wbtn");
+ if(!n||!m){note.textContent="Please add your name and message";return}
+ btn.disabled=true;note.textContent="Sending…";
+ try{
+  if(SHARED){const r=await fetch(SB_URL+"/rest/v1/wishes",{method:"POST",headers:{...H,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({name:n,message:m})});if(!r.ok)throw 0}
+  else{const a=JSON.parse(localStorage.getItem("wishes")||"[]");a.unshift({name:n,message:m});localStorage.setItem("wishes",JSON.stringify(a))}
+  const e=document.querySelector("#wl .empty");if(e)e.remove();
+  addWishEl({name:n,message:m},true);$("wm").value="";note.textContent="Thank you! Your wish is added ♥"
+ }catch(err){note.textContent="Could not send. Please try again."}
+ btn.disabled=false}
+
+// ---------- photos ----------
+function shrink(f,max=1600){return new Promise(res=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||f),"image/jpeg",.82)};im.onerror=()=>{URL.revokeObjectURL(u);res(f)};im.src=u})}
+function addThumb(src,top){const i=document.createElement("img");i.src=src;i.alt="Guest photo";i.loading="lazy";i.onclick=()=>{const m=$("modal");m.textContent="";const x=document.createElement("img");x.src=src;m.append(x);m.classList.add("show")};top?$("gal").prepend(i):$("gal").append(i)}
+async function loadPhotos(){
+ try{
+  if(SHARED){const r=await fetch(SB_URL+"/storage/v1/object/list/photos",{method:"POST",headers:{...H,"Content-Type":"application/json"},body:JSON.stringify({prefix:"",limit:200,sortBy:{column:"created_at",order:"desc"}})});if(!r.ok)throw 0;(await r.json()).filter(o=>o.name&&!o.name.startsWith(".")).forEach(o=>addThumb(SB_URL+"/storage/v1/object/public/photos/"+encodeURIComponent(o.name)))}
+  else{(await idbAll()).reverse().forEach(o=>addThumb(URL.createObjectURL(o.blob)))}
+ }catch(e){}}
+function sendPhoto(blob,onp){return new Promise((res,rej)=>{
+ if(!SHARED){idbAdd(blob).then(()=>{onp(1);res()},rej);return}
+ const name=Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg",x=new XMLHttpRequest();
+ x.open("POST",SB_URL+"/storage/v1/object/photos/"+name);
+ Object.keys(H).forEach(k=>x.setRequestHeader(k,H[k]));x.setRequestHeader("Content-Type","image/jpeg");
+ x.upload.onprogress=e=>{if(e.lengthComputable)onp(e.loaded/e.total)};
+ x.onload=()=>x.status<300?(onp(1),res(SB_URL+"/storage/v1/object/public/photos/"+name)):rej();
+ x.onerror=()=>rej();x.send(blob)})}
+$("pf").onchange=e=>{[...e.target.files].forEach(async f=>{
+ const r=document.createElement("div");r.className="up";
+ r.innerHTML='<div style="display:flex;gap:10px;align-items:center"><img alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px"><div style="flex:1;min-width:0"><span></span><div class="bar"><i></i></div></div><b class="tk" style="font-size:1.3rem;width:1.2em"></b></div>';
+ r.querySelector("img").src=URL.createObjectURL(f);r.querySelector("span").textContent=f.name;$("ups").prepend(r);
+ const bar=r.querySelector("i"),tk=r.querySelector(".tk");bar.style.transition="width .3s";
+ try{const b=await shrink(f);const url=await sendPhoto(b,p=>{bar.style.width=Math.round(p*100)+"%"});
+  bar.style.width="100%";tk.style.color="#2e7d32";tk.textContent="✓";
+  addThumb(url||URL.createObjectURL(b),true);setTimeout(()=>r.remove(),2500)
+ }catch(err){tk.style.color="#b3261e";tk.textContent="✕";bar.style.background="#b3261e"}
+ });e.target.value=""};
+loadWishes();loadPhotos();
 </script>
 </body></html>
